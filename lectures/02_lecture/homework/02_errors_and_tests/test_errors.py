@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 from starlette.testclient import TestClient
 
-from solution import app
+from task import app
 
 client = TestClient(app)
 
@@ -175,3 +175,47 @@ class TestErrorResponseFormat:
         data = resp.json()
         assert "detail" in data, "Ответ об ошибке должен содержать detail"
         assert isinstance(data["detail"], str)
+
+
+class TestCounter:
+    def test_counter_increments(self):
+        created = client.post("/items", json={"name": "CounterItem"}).json()
+        item_id = created["id"]
+        
+        resp1 = client.get(f"/items/{item_id}/counter")
+        assert resp1.status_code == 200
+        val1 = resp1.json()["counter"]
+        
+        resp2 = client.get(f"/items/{item_id}/counter")
+        assert resp2.status_code == 200
+        val2 = resp2.json()["counter"]
+        
+        assert val2 == val1 + 1
+
+    def test_counter_not_found(self):
+        resp = client.get("/items/999999/counter")
+        assert resp.status_code == 404
+
+    def test_counter_concurrency(self):
+        import threading
+        created = client.post("/items", json={"name": "ThreadSafeItem"}).json()
+        item_id = created["id"]
+        
+        start_val = client.get(f"/items/{item_id}/counter").json()["counter"]
+        
+        num_threads = 50
+        threads = []
+        
+        def increment():
+            client.get(f"/items/{item_id}/counter")
+            
+        for _ in range(num_threads):
+            t = threading.Thread(target=increment)
+            threads.append(t)
+            t.start()
+            
+        for t in threads:
+            t.join()
+            
+        end_val = client.get(f"/items/{item_id}/counter").json()["counter"]
+        assert end_val == start_val + num_threads + 1
