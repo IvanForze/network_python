@@ -21,15 +21,21 @@
     Покрыть все эндпоинты.
 """
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+import asyncio
+import threading
 
 app = FastAPI()
 
-ITEMS: dict[int, dict] = {}
-NEXT_ID = 1
+ITEMS: dict[int, dict] = {
+    1: {"id": 1, "name": "Item 1"},
+    2: {"id": 2, "name": "Item 2"},
+}
+NEXT_ID = 3
 COUNTER = 0
+COUNTER_LOCK = threading.Lock()
 
 
 class ItemCreate(BaseModel):
@@ -52,43 +58,55 @@ def list_items():
 
 @app.get("/items/{item_id}")
 def get_item(item_id: int):
-    # TODO:
-    raise NotImplementedError
+    if item_id not in ITEMS:
+        raise HTTPException(status_code=404, detail="Item not found")
+    return ITEMS[item_id]
 
 
 @app.post("/items", status_code=201)
 def create_item(item: ItemCreate):
-    # TODO:
-    raise NotImplementedError
+    global NEXT_ID
+    item_id = NEXT_ID
+    NEXT_ID += 1
+    ITEMS[item_id] = {"id": item_id, "name": item.name}
+    return ITEMS[item_id]
 
 
 @app.get("/items/{item_id}/counter")
 def get_counter(item_id: int):
-    # TODO:
     global COUNTER
-    COUNTER += 1
-    return {"counter": COUNTER}
+    if item_id not in ITEMS:
+        raise HTTPException(status_code=404, detail="Item not found")
+    with COUNTER_LOCK:
+        COUNTER += 1
+        current_counter = COUNTER
+    return {"counter": current_counter}
 
 
 @app.put("/items/{item_id}")
 def update_item(item_id: int, update: ItemUpdate):
-    # TODO:
-    raise NotImplementedError
+    if item_id not in ITEMS:
+        raise HTTPException(status_code=404, detail="Item not found")
+    ITEMS[item_id]["name"] = update.name
+    return ITEMS[item_id]
 
 
-@app.delete("/items/{item_id}")
+@app.delete("/items/{item_id}", status_code=204)
 def delete_item(item_id: int):
-    # TODO:
-    raise NotImplementedError
+    if item_id not in ITEMS:
+        raise HTTPException(status_code=404, detail="Item not found")
+    ITEMS.pop(item_id)
+    return
 
 
 @app.get("/divide")
 def divide(a: int, b: int):
-    # TODO:
-    raise NotImplementedError
+    if b == 0:
+        raise HTTPException(status_code=400, detail="Division by zero")
+    return {"result": a / b}
 
 
 @app.get("/slow-sync")
 async def slow_sync():
-    # TODO:
-    raise NotImplementedError
+    await asyncio.sleep(0.5)
+    return {"status": "done"}
